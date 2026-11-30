@@ -1,0 +1,182 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Auto-Generate & Adjust App Icon
+        run: |
+          python3 -c "import PIL" 2>/dev/null || pip install --quiet pillow
+          SETTINGS_FILE=$(find . -maxdepth 3 -name "settings.gradle*" | head -n 1)
+          if [ -n "$SETTINGS_FILE" ]; then
+            cd $(dirname "$SETTINGS_FILE")
+          fi
+
+          python3 - << 'EOF'
+          import glob, os
+          from PIL import Image, ImageDraw, ImageFilter
+
+          roots = [".", os.environ.get("GITHUB_WORKSPACE", ".")]
+          candidates = []
+          for r in roots:
+              for pattern in ["app_icon.*", "logo/*.*"]:
+                  candidates.extend(glob.glob(os.path.join(r, pattern)))
+          candidates = [c for c in candidates if c.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))]
+
+          if not candidates:
+              print("No app_icon found in root or logo/ folder — keeping existing icons.")
+              raise SystemExit(0)
+
+          src_path = candidates[0]
+          print(f"Found custom logo: {src_path}")
+
+          img = Image.open(src_path).convert("RGBA")
+          w, h = img.size
+          side = min(w, h)
+          left, top = (w - side) // 2, (h - side) // 2
+          img = img.crop((left, top, left + side, top + side)).resize((1024, 1024), Image.LANCZOS)
+
+          # Sample top & bottom green gradient from inside the border
+          top_rgb = img.getpixel((512, 42))[:3]
+          bot_rgb = img.getpixel((512, 982))[:3]
+
+          def make_gradient_bg(size):
+              bg = Image.new("RGBA", (size, size))
+              draw = ImageDraw.Draw(bg)
+              for y in range(size):
+                  t = y / max(1, size - 1)
+                  r = int(top_rgb[0] * (1 - t) + bot_rgb[0] * t)
+                  g = int(top_rgb[1] * (1 - t) + bot_rgb[1] * t)
+                  b = int(top_rgb[2] * (1 - t) + bot_rgb[2] * t)
+                  draw.line([(0, y), (size, y)], fill=(r, g, b, 255))
+              return bg
+
+          # Cleanly remove black corners & white outer rim
+          mask = Image.new("L", (1024, 1024), 0)
+          ImageDraw.Draw(mask).rounded_rectangle([26, 26, 998, 998], radius=215, fill=255)
+          mask = mask.filter(ImageFilter.GaussianBlur(radius=4))
+
+          clean_logo = Image.new("RGBA", (1024, 1024), (0, 0, 0, 0))
+          clean_logo.paste(img, (0, 0), mask)
+
+          res_dir = "app/src/main/res"
+
+          # Clear old launcher files to prevent duplicate resource build errors
+          for old in glob.glob(f"{res_dir}/mipmap-*/ic_launcher*"):
+              os.remove(old)
+
+          # 1. Android 8+ Adaptive Icon (432x432) with safe-zone padding
+          nodpi_dir = f"{res_dir}/drawable-nodpi"
+          os.makedirs(nodpi_dir, exist_ok=True)
+          make_gradient_bg(432).save(f"{nodpi_dir}/ic_chutki_bg.png")
+
+          fg_432 = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+          fg_size = int(432 * 0.70)
+          fg_resized = clean_logo.resize((fg_size, fg_size), Image.LANCZOS)
+          offset = (432 - fg_size) // 2
+          fg_432.paste(fg_resized, (offset, offset), fg_resized)
+          fg_432.save(f"{nodpi_dir}/ic_chutki_fg.png")
+
+          anydpi_dir = f"{res_dir}/mipmap-anydpi-v26"
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = '''<?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_chutki_bg" />
+              <foreground android:drawable="@drawable/ic_chutki_fg" />
+          </adaptive-icon>
+          '''
+          for name in ["ic_launcher.xml", "ic_launcher_round.xml"]:
+              with open(f"{anydpi_dir}/{name}", "w") as f:
+                  f.write(adaptive_xml.strip() + "\n")
+
+          # 2. Legacy Mipmap PNGs (all densities, square + round)
+          legacy_full = make_gradient_bg(512)
+          leg_size = int(512 * 0.90)
+          leg_resized = clean_logo.resize((leg_size, leg_size), Image.LANCZOS)
+          leg_off = (512 - leg_size) // 2
+          legacy_full.paste(leg_resized, (leg_off, leg_off), leg_resized)
+
+          round_mask = Image.new("L", (512, 512), 0)
+          ImageDraw.Draw(round_mask).ellipse([0, 0, 511, 511], fill=255)
+          legacy_round = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+          legacy_round.paste(legacy_full, (0, 0), round_mask)
+
+          for folder, px in {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }.items():
+              out_dir = f"{res_dir}/{folder}"
+              os.makedirs(out_dir, exist_ok=True)
+              legacy_full.resize((px, px), Image.LANCZOS).save(f"{out_dir}/ic_launcher.png")
+              legacy_round.resize((px, px), Image.LANCZOS).save(f"{out_dir}/ic_launcher_round.png")
+
+          print("Chutki app icon adjusted and applied successfully!")
+          EOF
+
+      - name: Setup Gradle, Env & Permanent Keystore
+        run: |
+          SETTINGS_FILE=$(find . -maxdepth 3 -name "settings.gradle*" | head -n 1)
+          if [ -n "$SETTINGS_FILE" ]; then
+            cd $(dirname "$SETTINGS_FILE")
+          fi
+
+          if [ ! -f "gradlew" ]; then
+            gradle wrapper
+          fi
+          chmod +x gradlew
+
+          touch .env
+
+          if [ ! -f "debug.keystore" ]; then
+            keytool -genkey -v -keystore debug.keystore -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass android -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          echo "================ COPY THIS SHA-1 FOR FIREBASE ================"
+          keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android | grep "SHA1:"
+          echo "=============================================================="
+
+      - name: Build Debug APK
+        run: |
+          SETTINGS_FILE=$(find . -maxdepth 3 -name "settings.gradle*" | head -n 1)
+          if [ -n "$SETTINGS_FILE" ]; then
+            cd $(dirname "$SETTINGS_FILE")
+          fi
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chutki-Rider-Debug-APK
+          path: "**/build/outputs/apk/debug/*.apk"
+          retention-days: 14
+
+      - name: Upload Keystore (Repo root me save karne ke liye)
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-keystore-save-to-repo
+          path: "**/debug.keystore"
+          retention-days: 14
