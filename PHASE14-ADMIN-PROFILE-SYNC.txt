@@ -1,0 +1,16 @@
+PHASE 14 - ADMIN RIDER PROFILE SYNC
+
+Worker changes:
+1. GET /api/admin/riders now LEFT JOINs users with rider_profiles and returns vehicle_type, vehicle_number, upi_id, approved, online, suspended, admin_note, rating_avg, rating_count, kyc_status, kyc_document_key, and profile timestamps.
+2. PUT /api/rider/profile accepts authenticated rider details: name, phone, upi_id, vehicle_type, vehicle_number and writes to D1.
+3. Rider role is required for profile writes; admin role is required for admin list.
+
+Deployment:
+- Deploy worker-phase11.js as the Cloudflare Worker entry file (or merge these route changes into your active Worker).
+- Admin Panel must call GET /api/admin/riders with Authorization: Bearer <admin JWT> and read response.riders.
+- Rider app must call PUT /api/rider/profile with Authorization: Bearer <rider JWT> when profile details are saved.
+
+Important:
+- The Rider app's existing Firebase repository calls are not all migrated in this phase.
+- The Admin Panel source project was not included in the uploaded Rider ZIP, so its UI cannot be edited here. Its API contract is now expanded.
+- No live Cloudflare deployment or Android build was performed here.
