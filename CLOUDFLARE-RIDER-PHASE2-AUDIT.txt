@@ -1,0 +1,28 @@
+CHUTKI RIDER APP - CLOUDFLARE MIGRATION PHASE 2
+
+What changed in this phase
+- CloudflareRiderApi.login() clears any previously stored Cloudflare JWT before an account switch.
+- The client now checks the role returned by /api/auth/login and refuses to store a token unless role == rider.
+- Missing session tokens are treated as a server response error rather than crashing the login flow.
+- Added authMe() to call /api/auth/me for explicit session validation.
+- Existing Firebase code and Firebase dependencies are intentionally untouched.
+
+Important current API contract facts (verified from the supplied Phase 7 Worker source)
+- POST /api/auth/login returns user fields id, name, email, role and a 2-hour JWT.
+- GET /api/auth/me validates the JWT and returns the authenticated users-table record.
+- GET /api/rider/profile currently returns only the authenticated users-table record: id, name, email, phone, role, status.
+- GET /api/rider/orders returns assigned active orders with customer/store details and item rows.
+- GET /api/rider/earnings returns totals in paise and earning rows in paise.
+
+Blocking gaps before switching the existing dashboard to Cloudflare
+1. Existing RiderProfile requires vehicle, UPI ID, approval, online/suspended flags, KYC, and agreement fields. The current Worker profile endpoint does not provide these fields.
+2. Existing order model/UI expects additional fields and Firebase parsing currently supplies them. The Cloudflare order response is a smaller, different schema and needs a deliberate mapper plus UI compatibility checks.
+3. Existing FleetViewModel observes Firebase Auth and starts many Firebase Realtime Database listeners after sign-in. Replacing only signIn() would still leave the dashboard reading Firebase.
+4. Existing registration, Google sign-in, quick-PIN, settlements, COD, payouts, KYC, emergency/support, store data, settings, and GPS/background services remain Firebase-coupled.
+
+Safety decision
+- Do not remove Firebase dependencies or disable Firebase listeners in this phase.
+- Do not present this ZIP as a completed Cloudflare-only Rider App.
+- Next backend work required: define a rider_profiles table (or confirm an existing equivalent) and extend the authenticated rider profile endpoint with the exact profile fields and controlled update endpoints. Then add explicit Kotlin DTO-to-model mapping and migrate dashboard modules one by one.
+
+No APK build is claimed in this phase. The project still needs a real Gradle/Android build and runtime verification after the UI/ViewModel integration.
