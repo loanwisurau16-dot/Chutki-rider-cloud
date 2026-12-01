@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [ "main", "master" ]
+    branches: [ "main", "master", "rebuild/android-cloudflare-rider" ]
   pull_request:
     branches: [ "main", "master" ]
   workflow_dispatch:
@@ -142,7 +142,7 @@ jobs:
           fi
 
           if [ ! -f "gradlew" ]; then
-            gradle wrapper
+            gradle wrapper --gradle-version 8.7
           fi
           chmod +x gradlew
 
@@ -155,7 +155,7 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-          echo "================ COPY THIS SHA-1 FOR FIREBASE ================"
+          echo "================ DEBUG KEY SHA-1 (NOT REQUIRED FOR CLOUDFLARE) ================"
           keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android | grep "SHA1:"
           echo "=============================================================="
 
