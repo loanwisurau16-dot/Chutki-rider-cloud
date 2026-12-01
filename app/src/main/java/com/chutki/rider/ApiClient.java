@@ -12,33 +12,55 @@ public final class ApiClient {
     private final OkHttpClient http = new OkHttpClient();
     private final Context context;
 
-    public ApiClient(Context context) { this.context = context.getApplicationContext(); }
+    public ApiClient(Context context) {
+        this.context = context.getApplicationContext();
+    }
 
     public String token() {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("jwt", "");
     }
+
     public void saveToken(String jwt) {
-        context.getSharedPreferences(PREFS,Context.MODE_PRIVATE).edit().putString("jwt", jwt).apply();
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("jwt", jwt).apply();
     }
+
     public void clearSession() {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply();
     }
 
     public JSONObject request(String method, String path, JSONObject body) throws IOException {
         String base = BuildConfig.API_BASE_URL;
-        if (base.contains("YOUR-WORKER")) throw new IOException("API_BASE_URL configure karna baaki hai.");
+        if (base == null || base.trim().isEmpty() || base.contains("YOUR-WORKER")) {
+            throw new IOException("API_BASE_URL configure karna baaki hai.");
+        }
+
         RequestBody requestBody = body == null ? null : RequestBody.create(body.toString(), JSON);
-        Request.Builder builder = new Request.Builder().url(base.replaceAll("/+$", "") + path);
+        Request.Builder builder = new Request.Builder()
+                .url(base.replaceAll("/+$", "") + path)
+                .header("Accept", "application/json");
+
         String jwt = token();
         if (!jwt.isEmpty()) builder.header("Authorization", "Bearer " + jwt);
-        builder.header("Accept", "application/json");
+
         if ("GET".equals(method)) builder.get();
         else if ("DELETE".equals(method)) builder.delete();
         else builder.method(method, requestBody);
+
         try (Response response = http.newCall(builder.build()).execute()) {
             String raw = response.body() == null ? "{}" : response.body().string();
             JSONObject json;
-            try { json = new JSONObject(raw); } catch (Exception ignored) { json = new JSONObject().put("raw", raw); }
+            try {
+                json = new JSONObject(raw);
+            } catch (Exception ignored) {
+                json = new JSONObject().put("raw", raw);
+            }
+
             if (!response.isSuccessful()) {
-                String message = json.optString("error", json.optString("message", "HTTP " + response.code());
-                throw new IOException&ÖW76vR“°¢Ð¢&WGW&â§6öã°¢Ð¢Ð§Ð 
+                String message = json.optString("error",
+                        json.optString("message", "HTTP " + response.code()));
+                throw new IOException(message);
+            }
+            return json;
+        }
+    }
+}
