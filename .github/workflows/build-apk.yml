@@ -192,4 +192,5 @@ jobs:
             Automatically published from the rider Android build workflow.
           files: app/build/outputs/apk/debug/app-debug.apk
           make_latest: true
+          overwrite_files: true
           fail_on_unmatched_files: true
