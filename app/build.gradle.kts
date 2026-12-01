@@ -8,8 +8,8 @@ android {
         applicationId = "com.chutki.rider"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = (project.findProperty("APP_VERSION_CODE")?.toString() ?: "1").toInt()
+        versionName = project.findProperty("APP_VERSION_NAME")?.toString() ?: "1.0.0"
         buildConfigField("String", "API_BASE_URL", "\"https://chutki-api.nurhussainpramanik15.workers.dev\"")
     }
     buildFeatures { buildConfig = true }
@@ -23,4 +23,5 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("androidx.core:core:1.12.0")
 }
