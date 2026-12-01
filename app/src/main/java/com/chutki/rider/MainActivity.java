@@ -18,6 +18,7 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         api = new ApiClient(this);
+        new AutoUpdateManager(this).checkAndPrompt();
         if (!api.token().isEmpty()) loadDashboard(); else showLogin();
     }
 
