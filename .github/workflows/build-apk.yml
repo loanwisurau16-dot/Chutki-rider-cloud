@@ -165,7 +165,7 @@ jobs:
           if [ -n "$SETTINGS_FILE" ]; then
             cd $(dirname "$SETTINGS_FILE")
           fi
-          ./gradlew assembleDebug --stacktrace
+          ./gradlew assembleDebug -PAPP_VERSION_CODE=${GITHUB_RUN_NUMBER} -PAPP_VERSION_NAME=1.0.${GITHUB_RUN_NUMBER} --stacktrace
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
@@ -180,3 +180,16 @@ jobs:
           name: debug-keystore-save-to-repo
           path: "**/debug.keystore"
           retention-days: 14
+
+      - name: Publish latest APK for in-app updates
+        if: success() && github.ref == 'refs/heads/rebuild/android-cloudflare-rider'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rider-latest
+          name: Chutki Rider Latest
+          body: |
+            versionCode=${{ github.run_number }}
+            Automatically published from the rider Android build workflow.
+          files: app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
+          fail_on_unmatched_files: true
