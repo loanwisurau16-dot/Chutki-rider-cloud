@@ -52,7 +52,7 @@ public final class ApiClient {
             try {
                 json = new JSONObject(raw);
             } catch (Exception ignored) {
-                json = new JSONObject().put("raw", raw);
+                json = new JSONObject();
             }
 
             if (!response.isSuccessful()) {
