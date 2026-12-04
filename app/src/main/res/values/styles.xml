@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.ChutkiRider" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#2E9E4F</item>
+        <item name="colorPrimaryVariant">#237A3C</item>
+        <item name="colorSecondary">#FFC93C</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:statusBarColor">#237A3C</item>
+        <item name="android:navigationBarColor">#1F2933</item>
+    </style>
+</resources>
